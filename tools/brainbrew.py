@@ -8,6 +8,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import html
+from itertools import groupby
 import json
 from pathlib import Path
 import re
@@ -115,8 +116,9 @@ def clean_notebook(source, destination):
     destination.write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def document(title, body):
+def document(title, body, **metadata):
     header = {"title": title, "engine": "markdown", "execute": {"enabled": False}}
+    header.update(metadata)
     return "---\n" + yaml.safe_dump(header, allow_unicode=True, sort_keys=False) + "---\n\n" + body + "\n"
 
 
@@ -134,6 +136,86 @@ def article_body(source):
 def write(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+
+
+def article_chapters(body: str) -> list[tuple[str, str, str]]:
+    """Split at article-level headings, with optional editorial part markers."""
+    chapters = []
+    part, title = "Lecture", "Introduction"
+    lines: list[str] = []
+    fence = None
+    divs: list[int] = []
+
+    def finish():
+        if any(line.strip() for line in lines):
+            chapters.append((part, title, "".join(lines).strip()))
+        lines.clear()
+
+    for line in body.splitlines(keepends=True):
+        stripped = line.strip()
+        code = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line.rstrip("\n"))
+        if fence:
+            if code and code[1].startswith(fence) and not code[2].strip():
+                fence = None
+        elif code:
+            fence = code[1]
+        elif div := re.match(r"^(:{3,})(.*)$", stripped):
+            if div[2].strip():
+                divs.append(len(div[1]))
+            elif divs:
+                divs.pop()
+        elif not divs:
+            if marker := re.fullmatch(r"<!-- part: (.+?) -->", stripped):
+                finish()
+                part, title = marker[1], "Introduction"
+                continue
+            if heading := re.match(r"^##[ \t]+(.+)$", line.rstrip("\n")):
+                finish()
+                title = re.sub(r"^\d+\.\s+", "", heading[1].strip())
+        lines.append(line)
+    finish()
+    return chapters
+
+
+def session_reader(directory: Path, page: str, title: str, body: str, links: list[str]):
+    chapters = article_chapters(body)
+    if not chapters:
+        raise ValueError("L’article étudiant est vide")
+    base = str(Path(page).parent)
+    pages = [f"chapitre-{number:02}" for number in range(1, len(chapters) + 1)]
+    nav = [{"text": "Sommaire de la séance", "href": page}]
+    outline = []
+    pdf_link = '<a class="bb-action bb-secondary" href="index.pdf" download>Télécharger le PDF intégral</a>'
+    for part, entries in groupby(enumerate(chapters), key=lambda entry: entry[1][0]):
+        part_title = html.escape(part)
+        items = []
+        rows = []
+        for index, (_, chapter, content) in entries:
+            label = html.escape(chapter)
+            rows.append(f'<li><a href="{pages[index]}.html"><span>{index + 1:02}</span>{label}</a></li>')
+            items.append({"text": chapter, "href": f"{base}/{pages[index]}.qmd"})
+            previous_file, previous_title = (pages[index - 1], chapters[index - 1][1]) if index else ("index", "Sommaire de la séance")
+            next_url, next_title = (f"{pages[index + 1]}.html", chapters[index + 1][1]) if index + 1 < len(pages) else ("index.html#ressources", "Ressources de la séance")
+            pager = (f'<nav class="bb-pager" aria-label="Feuilleter la séance">'
+                     f'<a rel="prev" href="{previous_file}.html"><small>Précédent</small>{html.escape(previous_title)}</a>'
+                     f'<a rel="next" href="{next_url}"><small>Suivant</small>{html.escape(next_title)}</a></nav>')
+            chapter_body = re.sub(r"^##[ \t]+[^\n]+\n?", "", content, count=1)
+            write(directory / f"{pages[index]}.qmd", document(chapter, chapter_body + "\n\n" + pager,
+                  subtitle=f"{part} · Chapitre {index + 1} sur {len(chapters)}", **{"body-classes": "bb-reader"}))
+        nav.append({"section": part, "contents": items})
+        outline.append(f'<section class="bb-part"><h3>{part_title}</h3><ol>{"".join(rows)}</ol></section>')
+    downloads = ('\n\n## Ressources {#ressources}\n\n' + pdf_link +
+                 ('\n<ul class="resource-list">' + "".join(links) + '</ul>' if links else ''))
+    overview = (f'<div class="bb-actions"><a class="bb-action" href="{pages[0]}.html">Commencer la lecture</a>'
+                '<a class="bb-action bb-secondary" href="#ressources">Ressources et PDF</a></div>'
+                '\n\n## Sommaire\n\n' + "\n\n".join(outline) + downloads)
+    write(directory / "index.qmd", document(title, overview, toc=False, **{"body-classes": "bb-overview"}))
+    print_page = f"{base}/support-pdf.qmd"
+    write(directory / "support-pdf.qmd", document(title, body, lang="fr", format={"pdf": {
+        "output-file": "index.pdf", "pdf-engine": "xelatex", "toc": True, "number-sections": False,
+        "colorlinks": True, "papersize": "a4", "callout-icon": False,
+    }}))
+    return [page, *(f"{base}/{name}.qmd" for name in pages)], nav, print_page
 
 
 def stage(catalog_path, content_root, output, now=None):
@@ -162,7 +244,7 @@ def stage(catalog_path, content_root, output, now=None):
             is_open = released(session, now)
             title = html.escape(session["title"])
             date = html.escape(date_label(session, course))
-            button = "Les ressources seront disponibles au début de la séance."
+            session_url = None
             status = "À venir"
             if is_open:
                 opened += 1
@@ -194,52 +276,52 @@ def stage(catalog_path, content_root, output, now=None):
                         shutil.copyfile(src, dst)
                     label = html.escape(resource.get("label", rel))
                     links.append(f'<li><a href="resources/{rel}" download>{label}</a></li>')
-                downloads = ('\n\n::: {.content-visible when-format="html"}\n\n## Ressources\n\n'
-                             '<p><a class="btn btn-outline-primary" href="index.pdf" download>Télécharger le cours en PDF</a></p>\n'
-                             '<ul class="resource-list">' + "".join(links) + '</ul>\n\n:::\n')
                 page = f"cours/{cid}/{sid}/index.qmd"
-                write(output / page, document(session["title"], body + downloads))
-                html_pages.append(page)
-                pdf_pages.append({"source": page, "course": cid, "title": session["title"]})
-                nav.append({"text": session["title"], "href": page})
-                button = f'<a class="btn btn-primary" href="{sid}/index.qmd">Accéder à la séance</a>'
-            else:
-                nav.append({"text": f"{index}. {session['title']} · À venir"})
-            session_cards.append(
-                f'<section class="session-card"><span class="eyebrow">Séance {index:02}</span>'
-                f'<h2>{title}</h2><p class="session-date">{date}</p>'
-                f'<p><span class="status status-{"open" if is_open else "locked"}">{status}</span></p>'
-                f'<p>{button}</p></section>')
+                reader_pages, reader_nav, print_page = session_reader(cdir / sid, page, session["title"], body, links)
+                html_pages.extend(reader_pages)
+                pdf_pages.append({"source": print_page, "course": cid, "title": session["title"]})
+                nav.append({"section": session["title"], "href": page, "contents": reader_nav})
+                session_url = f"{sid}/index.html"
+            session_title = f'<a href="{session_url}">{title}</a>' if session_url else title
+            session_cards.append(f'<li class="bb-session"><span class="bb-number">{index:02}</span>'
+                                 f'<div><h3>{session_title}</h3><p>{date}</p></div>'
+                                 f'<span class="bb-status bb-{"open" if is_open else "locked"}">{status}</span></li>')
         count = len(course["sessions"])
-        course_body = (f'<p>{html.escape(course["description"])}</p>\n'
-                       f'<p class="course-progress">{opened} séance(s) disponible(s) sur {count}.</p>\n')
+        course_body = f'<p class="bb-lede">{html.escape(course["description"])}</p>\n'
+        course_body += f'\n## Programme\n\n<p class="bb-meta">Séances disponibles : {opened} sur {count}</p>\n\n'
+        course_body += '<ol class="bb-sessions">' + "".join(session_cards) + '</ol>'
         if opened:
-            course_body += '<p><a class="btn btn-outline-primary" href="cours-disponible.pdf" download>Télécharger toutes les séances disponibles en PDF</a></p>\n'
-        write(cdir / "index.qmd", document(course["title"], course_body + "\n".join(session_cards)))
+            course_body += '\n\n<p><a class="bb-action bb-secondary" href="cours-disponible.pdf" download>Télécharger les séances disponibles en PDF</a></p>\n'
+        write(cdir / "index.qmd", document(course["title"], course_body, toc=False, **{"body-classes": "bb-overview"}))
         html_pages.append(f"cours/{cid}/index.qmd")
-        sidebars.append({"id": cid, "title": course["title"], "style": "docked", "contents": nav})
-        cards.append(f'<section class="course-card"><span class="eyebrow">{count} séances · {opened} disponible(s)</span>'
-                     f'<h2><a href="cours/{cid}/index.qmd">{html.escape(course["title"])}</a></h2>'
-                     f'<p>{html.escape(course["description"])}</p>'
-                     f'<a class="btn btn-primary" href="cours/{cid}/index.qmd">Découvrir le cours</a></section>')
-    write(output / "index.qmd", document("Les cours Brainbrew",
-          '<div class="catalog-intro">Des cours pour comprendre, expérimenter et construire. '
-          'Retrouvez votre programme, les prochaines séances et les ressources disponibles.</div>\n' + "\n".join(cards)))
+        sidebars.append({"id": cid, "title": course["title"], "style": "docked", "collapse-level": 1, "contents": nav})
+        course_link = f"cours/{cid}/index.html"
+        topics = "".join(f'<li>{html.escape(session["title"])}</li>' for session in course["sessions"])
+        cards.append(f'<section class="bb-course"><div><h3>{html.escape(course["title"])}</h3>'
+                   f'<p>{html.escape(course["description"])}</p><p class="bb-meta">Séances disponibles : {opened} sur {count}</p>'
+                   f'<a class="bb-action" href="{course_link}">Voir le programme</a></div>'
+                   f'<ol class="bb-course-route">{topics}</ol></section>')
+    cover = ('<section class="bb-cover" aria-labelledby="bb-home-title">'
+             '<img src="development-workspace.jpg" width="1560" height="1038" alt="" fetchpriority="high">'
+             '<div class="bb-cover-copy"><h1 id="bb-home-title">Brainbrew</h1>'
+             '<p>Des cours pour concevoir, évaluer et déployer des projets d’intelligence artificielle.</p>'
+             '<a class="bb-action" href="#les-cours">Explorer les cours</a></div></section>')
+    write(output / "index.qmd", document("Brainbrew", cover + '\n\n## Les cours {#les-cours}\n\n'
+          + "\n\n".join(cards), toc=False, **{"body-classes": "bb-home"}))
     shutil.copyfile(ROOT / "assets/theme.scss", output / "theme.scss")
+    shutil.copyfile(ROOT / "assets/development-workspace.jpg", output / "development-workspace.jpg")
     config = {
         "project": {"type": "website", "output-dir": "_site", "render": html_pages,
-                    "resources": ["cours/**/resources/**", "brainbrew-release.json"]},
+                    "resources": ["cours/**/resources/**", "brainbrew-release.json", "development-workspace.jpg"]},
         "lang": "fr",
         "format-links": False,
-        "website": {"title": "brainbrew", "site-url": "https://hirecoffee.github.io/brainbrew/",
-                    "navbar": {"left": [{"text": "Catalogue", "href": "index.qmd"}]},
-                    "sidebar": sidebars, "search": True, "page-navigation": True,
-                    "page-footer": "Brainbrew · Apprendre en pratiquant"},
-        "format": {"html": {"theme": ["cosmo", "theme.scss"], "toc": True,
+        "website": {"title": "Brainbrew", "site-url": "https://hirecoffee.github.io/brainbrew/",
+                "navbar": {"left": [{"text": "Les cours", "href": "index.qmd"}]},
+                "sidebar": sidebars, "search": True,
+                "page-footer": {"left": "Brainbrew", "right": "[Les cours](/index.qmd)"}},
+        "format": {"html": {"theme": ["cosmo", "theme.scss"], "toc": True, "toc-depth": 3, "toc-title": "Dans ce chapitre",
                             "html-math-method": {"method": "mathjax", "url": "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js"},
-                            "code-copy": True},
-                   "pdf": {"pdf-engine": "xelatex", "toc": True, "number-sections": True,
-                           "colorlinks": True, "papersize": "a4", "callout-icon": False}},
+                                "code-copy": True}},
         "execute": {"enabled": False},
     }
     write(output / "_quarto.yml", yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
@@ -264,9 +346,11 @@ def render(output, pdf_pages, quarto="quarto"):
     for page in pdf_pages:
         source = output / page["source"]
         subprocess.run([quarto, "render", str(source), "--to", "pdf", "--no-execute"], check=True)
-        pdf = output / "_site" / Path(page["source"]).with_suffix(".pdf")
-        if not pdf.is_file():
+        pdf = output / "_site" / Path(page["source"]).with_name("index.pdf")
+        generated = source.with_name("index.pdf")
+        if not generated.is_file():
             raise RuntimeError("Le rendu PDF attendu est absent")
+        generated.replace(pdf)
         by_course.setdefault(page["course"], []).append((pdf, page["title"]))
     if by_course:
         from pypdf import PdfWriter

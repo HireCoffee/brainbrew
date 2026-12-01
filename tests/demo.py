@@ -16,7 +16,9 @@ def create(root):
                      {"id": "session-02", "title": "Une prochaine séance",
                       "starts_at": "2099-01-01T10:00:00+01:00", "ready": True}]}]}
     (root / "catalog.yml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
-    (session / "article.qmd").write_text(r'''## Comprendre avant de déployer
+    (session / "article.qmd").write_text(r'''<!-- part: Comprendre -->
+
+## Comprendre avant de déployer
 
 Cette page sert uniquement à vérifier le moteur de publication.
 
@@ -25,6 +27,8 @@ Une formule en ligne : $f(x) = wx + b$. Une équation affichée :
 $$
 \operatorname{WER} = \frac{S + D + I}{N}
 $$
+
+<!-- part: Appliquer -->
 
 ## Expérimenter
 

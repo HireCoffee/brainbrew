@@ -41,11 +41,22 @@ class Publication(unittest.TestCase):
         session.update(ready=True, starts_at=None)
         self.assertFalse(engine.released(session, self.now))
 
+    def test_chapter_boundaries_keep_nested_markdown_intact(self):
+        body = ("<!-- part: Fondamentaux -->\n## 1. Premier chapitre\n\n"
+                "```markdown\n## Exemple de titre\n```\n\n"
+                "::: {.callout-note}\n## Note\n\nExemple.\n:::\n\n"
+                "<!-- part: Pratique -->\n## Un exercice\n\nFaites le calcul.")
+        first, second = engine.article_chapters(body)
+        self.assertEqual(first[:2], ("Fondamentaux", "Premier chapitre"))
+        self.assertIn("## Exemple de titre", first[2])
+        self.assertIn("## Note", first[2])
+        self.assertEqual(second, ("Pratique", "Un exercice", "## Un exercice\n\nFaites le calcul."))
+
     def test_future_content_and_notebook_outputs_are_absent(self):
         jobs = self.build()
         self.assertEqual(len(jobs), 1)
         for path in self.output.rglob("*"):
-            if path.is_file():
+            if path.is_file() and path.suffix != ".jpg":
                 text = path.read_text(encoding="utf-8")
                 self.assertNotIn("FUTURE_CONTENT_SENTINEL", text)
                 self.assertNotIn("PRIVATE_OUTPUT_SENTINEL", text)
@@ -54,6 +65,29 @@ class Publication(unittest.TestCase):
         self.assertEqual(nb["cells"][0]["source"], ["print(2 * 3 + 1)"])
         self.assertEqual(nb["cells"][0]["outputs"], [])
         self.assertIsNone(nb["cells"][0]["execution_count"])
+
+    def test_chapters_have_ordered_navigation_and_a_separate_full_pdf(self):
+        jobs = self.build()
+        base = Path("cours/introduction-au-mlops/session-01")
+        directory = self.output / base
+        overview = (directory / "index.qmd").read_text()
+        first = (directory / "chapitre-01.qmd").read_text()
+        second = (directory / "chapitre-02.qmd").read_text()
+        config = yaml.safe_load((self.output / "_quarto.yml").read_text())
+        self.assertIn("chapitre-01.html", overview)
+        self.assertIn("chapitre-02.html", overview)
+        self.assertIn('rel="next" href="chapitre-02.html"', first)
+        self.assertIn('rel="prev" href="chapitre-01.html"', second)
+        self.assertIn('rel="next" href="index.html#ressources"', second)
+        self.assertNotIn("def predict", first)
+        self.assertIn("def predict", second)
+        self.assertEqual(jobs[0]["source"], str(base / "support-pdf.qmd"))
+        pdf = (self.output / jobs[0]["source"]).read_text()
+        self.assertIn(r"\operatorname{WER}", pdf)
+        self.assertIn("def predict", pdf)
+        self.assertNotIn(jobs[0]["source"], config["project"]["render"])
+        self.assertEqual([part["section"] for part in config["website"]["sidebar"][0]["contents"][1]["contents"][1:]],
+                         ["Comprendre", "Appliquer"])
 
     def test_locked_sessions_do_not_need_private_files(self):
         self.edit(lambda c: [s.update(ready=False) for s in c["sessions"]])
@@ -101,7 +135,7 @@ class Publication(unittest.TestCase):
         teacher.mkdir()
         (teacher / "oral.md").write_text("TEACHER_ONLY_SENTINEL")
         self.build()
-        self.assertFalse(any("TEACHER_ONLY_SENTINEL" in p.read_text() for p in self.output.rglob("*") if p.is_file()))
+        self.assertFalse(any(b"TEACHER_ONLY_SENTINEL" in p.read_bytes() for p in self.output.rglob("*") if p.is_file()))
 
     def test_staging_cannot_reuse_stale_output(self):
         self.build()

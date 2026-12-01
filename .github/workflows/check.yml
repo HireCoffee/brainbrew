@@ -22,6 +22,8 @@ jobs:
         with:
           version: '1.10.19'
           tinytex: true
+      - name: Installer la conversion SVG pour les PDF
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin
       - name: Préparer une démonstration technique fictive
         run: python tests/demo.py --output build/demo
       - name: Tester le rendu HTML et PDF sans contenu privé

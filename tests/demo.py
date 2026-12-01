@@ -1,7 +1,8 @@
 """Synthetic material for rendering checks; never represents the real curriculum."""
 import argparse
-from pathlib import Path
 import json
+from pathlib import Path
+
 import yaml
 
 
@@ -28,6 +29,8 @@ $$
 \operatorname{WER} = \frac{S + D + I}{N}
 $$
 
+![Deux résultats fictifs à comparer.](resources/exemple.svg){.bb-course-figure .lightbox fig-alt="La barre A est deux fois plus longue que la barre B."}
+
 <!-- part: Appliquer -->
 
 ## Expérimenter
@@ -43,7 +46,17 @@ def predict(x, w=2, b=1):
 Le rendu du cours n'exécute aucun code Python.
 :::
 ''', encoding="utf-8")
-    (session / "resources.yml").write_text("resources:\n  - path: exemple.ipynb\n    label: Notebook de démonstration\n  - path: predict.py\n    label: Script Python\n", encoding="utf-8")
+    (session / "resources.yml").write_text(
+        "resources:\n  - path: exemple.ipynb\n    label: Notebook de démonstration\n"
+        "  - path: predict.py\n    label: Script Python\n  - path: exemple.svg\n    label: Figure de démonstration\n",
+        encoding="utf-8",
+    )
+    (session / "resources/exemple.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="56" viewBox="0 0 160 56">'
+        '<rect x="10" y="12" width="120" height="12" fill="#155c4a"/>'
+        '<rect x="10" y="32" width="60" height="12" fill="#4a5c55"/></svg>\n',
+        encoding="utf-8",
+    )
     nb = {"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [
         {"cell_type": "code", "id": "demo", "metadata": {"secret": "PRIVATE_OUTPUT_SENTINEL"},
          "source": ["print(2 * 3 + 1)"], "execution_count": 1,

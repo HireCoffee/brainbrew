@@ -132,6 +132,26 @@ main h2, main h3 { margin-top: 2.1rem; margin-bottom: .75rem; }
 .bb-reader main.content :is(figure, .cell, div.sourceCode, .callout, .bb-diagram) { margin-block: var(--bb-reading-gap); }
 .bb-reader main.content img { max-width: 100%; height: auto; }
 .bb-reader main.content figcaption { margin-top: .85rem; color: var(--bb-muted); font-size: .94rem; line-height: 1.6; }
+.bb-reader main.content figure:has(.bb-course-figure) { max-width: 35rem; margin-inline: auto; }
+.bb-reader main.content .bb-course-figure {
+  display: block;
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--bb-rule);
+  border-radius: 6px;
+}
+.bb-reader main.content figure .lightbox { display: block; cursor: zoom-in; }
+@media (max-width: 767.98px) {
+  .bb-reader main.content figure .lightbox:has(.bb-course-figure)::after {
+    content: "Agrandir la figure";
+    display: inline-block;
+    margin-top: .45rem;
+    color: var(--bb-accent);
+    font-size: .85rem;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
+}
 .bb-reader .sourceCode, .bb-reader pre, .bb-reader mjx-container[display="true"] { max-width: 100%; overflow-x: auto; }
 .bb-reader .table { display: block; max-width: 100%; overflow-x: auto; font-size: .94rem; font-variant-numeric: tabular-nums; margin-block: var(--bb-reading-gap); }
 .bb-reader .table > :not(caption) > * > * { padding: .65rem .85rem; }

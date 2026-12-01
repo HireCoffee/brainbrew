@@ -1,10 +1,11 @@
-from datetime import datetime, timezone
 import importlib.util
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -22,7 +23,7 @@ class Publication(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.catalog, self.content = create(self.root / "demo")
         self.output = self.root / "site"
-        self.now = datetime(2026, 10, 28, 12, tzinfo=timezone.utc)
+        self.now = datetime(2026, 10, 28, 12, tzinfo=UTC)
 
     def build(self):
         return engine.stage(self.catalog, self.content, self.output, self.now)
@@ -34,7 +35,7 @@ class Publication(unittest.TestCase):
 
     def test_release_boundary_and_timezones(self):
         session = {"starts_at": "2026-10-28T13:00:00+01:00", "ready": True}
-        self.assertFalse(engine.released(session, datetime(2026, 10, 28, 11, 59, 59, tzinfo=timezone.utc)))
+        self.assertFalse(engine.released(session, datetime(2026, 10, 28, 11, 59, 59, tzinfo=UTC)))
         self.assertTrue(engine.released(session, self.now))
         session["ready"] = False
         self.assertFalse(engine.released(session, self.now))
@@ -85,6 +86,10 @@ class Publication(unittest.TestCase):
         pdf = (self.output / jobs[0]["source"]).read_text()
         self.assertIn(r"\operatorname{WER}", pdf)
         self.assertIn("def predict", pdf)
+        self.assertIn("resources/exemple.svg", first)
+        self.assertIn("resources/exemple.svg", pdf)
+        self.assertIn('fig-alt="La barre A', first)
+        self.assertTrue((directory / "resources/exemple.svg").is_file())
         self.assertNotIn(jobs[0]["source"], config["project"]["render"])
         self.assertEqual([part["section"] for part in config["website"]["sidebar"][0]["contents"][1]["contents"][1:]],
                          ["Comprendre", "Appliquer"])

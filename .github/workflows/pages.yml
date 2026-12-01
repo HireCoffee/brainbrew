@@ -50,6 +50,9 @@ jobs:
         with:
           version: '1.10.19'
           tinytex: true
+      - name: Installer la conversion SVG pour les PDF
+        if: steps.stage.outputs.changed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin
       - name: Vérifier le moteur
         if: steps.stage.outputs.changed == 'true'
         run: python -m unittest discover -s tests -v

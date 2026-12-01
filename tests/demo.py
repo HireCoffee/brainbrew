@@ -31,6 +31,11 @@ $$
 
 ![Deux résultats fictifs à comparer.](resources/exemple.svg){.bb-course-figure .lightbox fig-alt="La barre A est deux fois plus longue que la barre B."}
 
+| Résultat | Valeur |
+|---|---:|
+| A | 2 |
+| B | 1 |
+
 <!-- part: Appliquer -->
 
 ## Expérimenter
@@ -44,6 +49,11 @@ def predict(x, w=2, b=1):
 
 ::: {.callout-note}
 Le rendu du cours n'exécute aucun code Python.
+:::
+
+::: {.bb-glossary}
+Prédiction
+:   Valeur calculée par le modèle pour une entrée.
 :::
 ''', encoding="utf-8")
     (session / "resources.yml").write_text(

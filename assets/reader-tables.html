@@ -1,0 +1,47 @@
+<script>
+(() => {
+  const tables = document.querySelectorAll(".bb-reader main.content table.table");
+  if (!tables.length || !("ResizeObserver" in window)) return;
+
+  const updateLayout = new Map();
+  const observer = new ResizeObserver(entries => {
+    for (const {target} of entries) updateLayout.get(target)();
+  });
+
+  tables.forEach((table, index) => {
+    const wrapper = document.createElement("div");
+    const viewport = document.createElement("div");
+    const hint = document.createElement("div");
+    wrapper.className = "bb-table";
+    viewport.className = "bb-table-scroll";
+    hint.className = "bb-table-hint";
+    hint.id = `bb-table-hint-${index + 1}`;
+    hint.textContent = "Faites défiler le tableau horizontalement.";
+    hint.hidden = true;
+
+    table.before(wrapper);
+    wrapper.append(hint, viewport);
+    viewport.append(table);
+
+    const update = () => {
+      const scrollable = viewport.scrollWidth > viewport.clientWidth + 1;
+      hint.hidden = !scrollable;
+      if (scrollable) {
+        viewport.tabIndex = 0;
+        viewport.setAttribute("role", "region");
+        viewport.setAttribute("aria-label", table.caption?.textContent.trim() || `Tableau ${index + 1}`);
+        viewport.setAttribute("aria-describedby", hint.id);
+      } else {
+        for (const attribute of ["tabindex", "role", "aria-label", "aria-describedby"]) {
+          viewport.removeAttribute(attribute);
+        }
+      }
+    };
+    for (const element of [table, viewport]) {
+      updateLayout.set(element, update);
+      observer.observe(element);
+    }
+    update();
+  });
+})();
+</script>

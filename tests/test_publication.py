@@ -90,6 +90,11 @@ class Publication(unittest.TestCase):
         self.assertIn("resources/exemple.svg", pdf)
         self.assertIn('fig-alt="La barre A', first)
         self.assertTrue((directory / "resources/exemple.svg").is_file())
+        self.assertIn("| Résultat | Valeur |", first)
+        self.assertIn("Prédiction\n:   Valeur calculée", second)
+        self.assertIn("Prédiction\n:   Valeur calculée", pdf)
+        self.assertEqual(config["format"]["html"]["include-after-body"], "reader-tables.html")
+        self.assertTrue((self.output / "reader-tables.html").is_file())
         self.assertNotIn(jobs[0]["source"], config["project"]["render"])
         self.assertEqual([part["section"] for part in config["website"]["sidebar"][0]["contents"][1]["contents"][1:]],
                          ["Comprendre", "Appliquer"])

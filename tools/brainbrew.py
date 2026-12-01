@@ -308,8 +308,8 @@ def stage(catalog_path, content_root, output, now=None):
              '<a class="bb-action" href="#les-cours">Explorer les cours</a></div></section>')
     write(output / "index.qmd", document("Brainbrew", cover + '\n\n## Les cours {#les-cours}\n\n'
           + "\n\n".join(cards), toc=False, **{"body-classes": "bb-home"}))
-    shutil.copyfile(ROOT / "assets/theme.scss", output / "theme.scss")
-    shutil.copyfile(ROOT / "assets/development-workspace.jpg", output / "development-workspace.jpg")
+    for asset in ("theme.scss", "development-workspace.jpg", "reader-tables.html"):
+        shutil.copyfile(ROOT / "assets" / asset, output / asset)
     config = {
         "project": {"type": "website", "output-dir": "_site", "render": html_pages,
                     "resources": ["cours/**/resources/**", "brainbrew-release.json", "development-workspace.jpg"]},
@@ -321,7 +321,7 @@ def stage(catalog_path, content_root, output, now=None):
                 "page-footer": {"left": "Brainbrew", "right": "[Les cours](/index.qmd)"}},
         "format": {"html": {"theme": ["cosmo", "theme.scss"], "toc": True, "toc-depth": 3, "toc-title": "Dans ce chapitre",
                             "html-math-method": {"method": "mathjax", "url": "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js"},
-                                "code-copy": True}},
+                                "code-copy": True, "include-after-body": "reader-tables.html"}},
         "execute": {"enabled": False},
     }
     write(output / "_quarto.yml", yaml.safe_dump(config, allow_unicode=True, sort_keys=False))

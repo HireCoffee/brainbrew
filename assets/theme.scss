@@ -70,7 +70,7 @@ main h2, main h3 { margin-top: 2.1rem; margin-bottom: .75rem; }
 }
 .bb-course-route li { display: flex; align-items: baseline; gap: .85rem; padding: .58rem 0; font-weight: 600; }
 .bb-course-route li + li { border-top: 1px solid #abc9ba; }
-.bb-course-route li::before { counter-increment: route; content: counter(route, decimal-leading-zero); font-variant-numeric: tabular-nums; color: var(--bb-accent); }
+.bb-course-route li::before { counter-increment: route; content: counter(route, decimal-leading-zero); flex: none; font-variant-numeric: tabular-nums; color: var(--bb-accent); }
 .bb-action {
   display: inline-flex;
   align-items: center;
@@ -152,7 +152,8 @@ main h2, main h3 { margin-top: 2.1rem; margin-bottom: .75rem; }
     text-underline-offset: .15em;
   }
 }
-.bb-reader .sourceCode, .bb-reader pre, .bb-reader mjx-container[display="true"] { max-width: 100%; overflow-x: auto; }
+.bb-reader .sourceCode, .bb-reader pre, .bb-reader .math.display { max-width: 100%; overflow-x: auto; }
+.bb-reader .math.display { display: block; }
 .bb-reader .bb-table { margin-block: var(--bb-reading-gap); max-width: 100%; }
 .bb-reader .bb-table-scroll {
   overflow-x: auto;
@@ -251,7 +252,7 @@ main h2, main h3 { margin-top: 2.1rem; margin-bottom: .75rem; }
   .bb-cover { min-height: 21rem; }
   .bb-cover::before { background: linear-gradient(0deg, #0d241c 4%, #102a21e8 44%, #102a2129 100%); }
   .bb-cover-copy { padding: 1.3rem; }
-  .bb-cover-copy h1 { font-size: 3.15rem; }
+  .bb-cover-copy h1 { font-size: clamp(2rem, 10.5vw, 3.15rem); overflow-wrap: normal; }
   .bb-cover-copy p { font-size: 1rem; }
   .bb-course { grid-template-columns: 1fr; gap: 1rem; }
   .bb-course h3 { font-size: 1.55rem; }
@@ -262,6 +263,10 @@ main h2, main h3 { margin-top: 2.1rem; margin-bottom: .75rem; }
   .bb-reader .table > :not(caption) > * > * { padding: .55rem .65rem; }
   .bb-diagram { padding: .9rem; }
   .bb-pager a { padding: .55rem .4rem; font-size: .88rem; }
+}
+
+@media (max-width: 374.98px) {
+  .navbar-brand { font-size: 1.15rem; }
 }
 
 @media print { .navbar, .sidebar, .bb-pager, .resource-list { display: none; } }

@@ -15,12 +15,14 @@ import re
 import shutil
 import subprocess
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SITE_URL = "https://hirecoffee.github.io/brainbrew/"
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 MONTHS = ("", "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
           "août", "septembre", "octobre", "novembre", "décembre")
@@ -218,7 +220,7 @@ def session_reader(directory: Path, page: str, title: str, body: str, links: lis
     return [page, *(f"{base}/{name}.qmd" for name in pages)], nav, print_page
 
 
-def stage(catalog_path, content_root, output, now=None):
+def stage(catalog_path, content_root, output, now=None, *, site_url: str = DEFAULT_SITE_URL):
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         raise ValueError("L'horloge doit avoir un fuseau explicite")
@@ -243,7 +245,7 @@ def stage(catalog_path, content_root, output, now=None):
             sid = session["id"]
             is_open = released(session, now)
             title = html.escape(session["title"])
-            date = html.escape(date_label(session, course))
+            date = "" if is_open else f"<p>{html.escape(date_label(session, course))}</p>"
             session_url = None
             status = "À venir"
             if is_open:
@@ -284,7 +286,7 @@ def stage(catalog_path, content_root, output, now=None):
                 session_url = f"{sid}/index.html"
             session_title = f'<a href="{session_url}">{title}</a>' if session_url else title
             session_cards.append(f'<li class="bb-session"><span class="bb-number">{index:02}</span>'
-                                 f'<div><h3>{session_title}</h3><p>{date}</p></div>'
+                                 f'<div><h3>{session_title}</h3>{date}</div>'
                                  f'<span class="bb-status bb-{"open" if is_open else "locked"}">{status}</span></li>')
         count = len(course["sessions"])
         course_body = f'<p class="bb-lede">{html.escape(course["description"])}</p>\n'
@@ -315,7 +317,7 @@ def stage(catalog_path, content_root, output, now=None):
                     "resources": ["cours/**/resources/**", "brainbrew-release.json", "development-workspace.jpg"]},
         "lang": "fr",
         "format-links": False,
-        "website": {"title": "Brainbrew", "site-url": "https://hirecoffee.github.io/brainbrew/",
+        "website": {"title": "Brainbrew", "site-url": site_url,
                 "navbar": {"left": [{"text": "Les cours", "href": "index.qmd"}]},
                 "sidebar": sidebars, "search": True,
                 "page-footer": {"left": "Brainbrew", "right": "[Les cours](/index.qmd)"}},
@@ -374,17 +376,23 @@ def main():
     parser.add_argument("--compare-published", action="store_true")
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--quarto", default="quarto")
+    parser.add_argument("--site-url", default=DEFAULT_SITE_URL)
     args = parser.parse_args()
     if args.render_staged:
         jobs = json.loads(args.output.with_name(args.output.name + ".plan.json").read_text())
         render(args.output, jobs, args.quarto)
         return
-    jobs = stage(args.catalog, args.content_root, args.output)
+    site_url = args.site_url.rstrip("/") + "/"
+    parsed_url = urlsplit(site_url)
+    if (parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username is not None
+            or parsed_url.query or parsed_url.fragment):
+        parser.error("--site-url doit être une URL HTTPS sans identifiants, paramètres ni fragment")
+    jobs = stage(args.catalog, args.content_root, args.output, site_url=site_url)
     changed = True
     if args.compare_published:
         # Only a public fingerprint is fetched. A missing site triggers an initial build.
         try:
-            with urlopen("https://hirecoffee.github.io/brainbrew/brainbrew-release.json", timeout=15) as response:
+            with urlopen(f"{site_url}brainbrew-release.json", timeout=15) as response:
                 published = json.load(response)
             current = json.loads((args.output / "brainbrew-release.json").read_text())
             changed = published != current

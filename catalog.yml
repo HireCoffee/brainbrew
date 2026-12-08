@@ -6,17 +6,17 @@ courses:
     sessions:
       - id: session-01
         title: Évaluer et choisir un modèle
-        starts_at: null
-        ready: false
+        starts_at: '2026-12-08T15:21:00+01:00'
+        ready: true
       - id: session-02
         title: Construire une API avec FastAPI
-        starts_at: null
-        ready: false
+        starts_at: '2026-12-08T15:21:00+01:00'
+        ready: true
       - id: session-03
         title: Optimiser et mesurer les performances
-        starts_at: null
-        ready: false
+        starts_at: '2026-12-08T15:21:00+01:00'
+        ready: true
       - id: session-04
         title: Décider, déployer et monitorer
-        starts_at: null
-        ready: false
+        starts_at: '2026-12-08T15:21:00+01:00'
+        ready: true

@@ -22,7 +22,7 @@ jobs:
     outputs:
       changed: ${{ steps.stage.outputs.changed }}
     env:
-      HAS_CONTENT_TOKEN: ${{ secrets.BRAINBREW_CONTENTS_TOKEN != '' }}
+      HAS_CONTENT_KEY: ${{ secrets.BRAINBREW_CONTENTS_SSH_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,19 +32,23 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - name: Lire les sources privées
-        if: env.HAS_CONTENT_TOKEN == 'true'
+        if: env.HAS_CONTENT_KEY == 'true'
         uses: actions/checkout@v7
         with:
           repository: HireCoffee/brainbrew-internal
           ref: main
-          token: ${{ secrets.BRAINBREW_CONTENTS_TOKEN }}
+          ssh-key: ${{ secrets.BRAINBREW_CONTENTS_SSH_KEY }}
           path: private-content
           persist-credentials: false
           sparse-checkout: student
           sparse-checkout-cone-mode: true
+      - uses: actions/configure-pages@v6
+        id: pages
       - name: Préparer uniquement les ressources disponibles
         id: stage
-        run: python tools/brainbrew.py --compare-published --github-output "$GITHUB_OUTPUT"
+        env:
+          BRAINBREW_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: python tools/brainbrew.py --site-url "${BRAINBREW_SITE_URL}" --compare-published --github-output "$GITHUB_OUTPUT"
       - uses: quarto-dev/quarto-actions/setup@v2
         if: steps.stage.outputs.changed == 'true'
         with:
@@ -59,8 +63,6 @@ jobs:
       - name: Générer le site et ses PDF
         if: steps.stage.outputs.changed == 'true'
         run: python tools/brainbrew.py --render-staged
-      - uses: actions/configure-pages@v6
-        if: steps.stage.outputs.changed == 'true'
       - uses: actions/upload-pages-artifact@v5
         if: steps.stage.outputs.changed == 'true'
         with:

@@ -104,6 +104,16 @@ class Publication(unittest.TestCase):
         jobs = engine.stage(self.catalog, self.root / "absent", self.output, self.now)
         self.assertEqual(jobs, [])
 
+    def test_pages_url_and_open_sessions(self):
+        site_url = "https://brain.example.test/"
+        engine.stage(self.catalog, self.content, self.output, self.now, site_url=site_url)
+        config = yaml.safe_load((self.output / "_quarto.yml").read_text())
+        self.assertEqual(config["website"]["site-url"], site_url)
+        program = (self.output / "cours/introduction-au-mlops/index.qmd").read_text()
+        self.assertIn("Disponible", program)
+        self.assertNotIn("1 janvier 2020", program)
+        self.assertIn("1 janvier 2099", program)
+
     def test_due_missing_content_fails(self):
         with self.assertRaises(ValueError):
             engine.stage(self.catalog, self.root / "absent", self.output, self.now)

@@ -48,7 +48,13 @@ jobs:
         id: stage
         env:
           BRAINBREW_SITE_URL: ${{ steps.pages.outputs.base_url }}
-        run: python tools/brainbrew.py --site-url "${BRAINBREW_SITE_URL}" --compare-published --github-output "$GITHUB_OUTPUT"
+        run: |
+          options=(--compare-published --github-output "$GITHUB_OUTPUT")
+          # Pages can report HTTP for a custom domain while its certificate is pending.
+          if [[ "$BRAINBREW_SITE_URL" == https://* ]]; then
+            options+=(--site-url "$BRAINBREW_SITE_URL")
+          fi
+          python tools/brainbrew.py "${options[@]}"
       - uses: quarto-dev/quarto-actions/setup@v2
         if: steps.stage.outputs.changed == 'true'
         with:
